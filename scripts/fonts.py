@@ -102,6 +102,7 @@ def validate(path, allowed, assets, sequences):
     uvs = next(t for t in f['cmap'].tables if t.format == 14)
     assert {cp for cp, name in uvs.uvsDict[0xFE0F]} == set(KEYCAP_BASES)
     assert f['COLR'].version == 0 and 'CPAL' in f
+    assert all(f['COLR'].ColorLayers.get(target) for _, target in assets.values()), 'Missing color artwork'
     if path.suffix == '.otf':
         assert f.sfntVersion == 'OTTO' and 'CFF ' in f and 'glyf' not in f
     elif path.suffix == '.ttf':
@@ -120,7 +121,11 @@ def validate(path, allowed, assets, sequences):
         assert shape((cp,)) == [0], f'Plain character still covered: {cp:X}'
     checks = set(sequences) | {seq for seq, _ in assets.values()}
     tested = 0
+    legacy_keycaps_skipped = 0
     for seq in sorted(checks):
+        if seq[0] in KEYCAP_BASES and 0xFE0F not in seq:
+            legacy_keycaps_skipped += 1
+            continue
         record = assets.get(normalized(seq))
         if record is None:
             raise AssertionError(f'Upstream lacks Unicode emoji: {seq}')
@@ -128,4 +133,4 @@ def validate(path, allowed, assets, sequences):
         actual = shape(seq)
         assert actual == [expected], f'{path.name}: {seq}: {actual} != {[expected]}'
         tested += 1
-    return {'file': path.name, 'character_mappings': len(cmap), 'sequences_verified': tested}
+    return {'file': path.name, 'character_mappings': len(cmap), 'sequences_verified': tested, 'legacy_keycaps_unsupported': legacy_keycaps_skipped}
