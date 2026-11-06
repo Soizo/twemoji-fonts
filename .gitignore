@@ -1,0 +1,8 @@
+.venv/
+work/
+dist/
+plan.json
+TwemojiClean.zip
+__pycache__/
+.pytest_cache/
+*.pyc

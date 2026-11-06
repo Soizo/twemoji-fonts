@@ -1,0 +1,141 @@
+"""Build real TTF/OTF/WOFF/WOFF2 from immutable community SVG sources."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import time
+from urllib.error import HTTPError, URLError
+import tarfile
+from urllib.request import Request, urlopen
+from fontTools.ttLib import TTFont
+import toml
+from fonts import asset_map, emoji_sequences, patch, properties, validate
+
+ROOT = Path(__file__).resolve().parents[1]
+
+def download(url, destination):
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    req = Request(url, headers={'User-Agent': 'twemoji-fonts'})
+    temporary = destination.with_suffix(destination.suffix + '.part')
+    for attempt in range(3):
+        try:
+            with urlopen(req, timeout=180) as response, temporary.open('wb') as output:
+                shutil.copyfileobj(response, output)
+            temporary.replace(destination)
+            return
+        except (HTTPError, URLError, TimeoutError) as error:
+            if isinstance(error, HTTPError) and error.code < 500 and error.code != 429:
+                raise
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--plan', type=Path, default=ROOT/'plan.json')
+    parser.add_argument('--source', type=Path, help='Optional existing checkout at the planned SHA')
+    args = parser.parse_args()
+    plan = json.loads(args.plan.read_text())
+    assert plan['upstream'] == 'jdecked/twemoji'
+    assert re.fullmatch('[0-9a-f]{40}', plan['sha'])
+    work = ROOT/'work'; work.mkdir(exist_ok=True)
+    source = work/'source'
+    if source.exists():
+        shutil.rmtree(source)
+    source.mkdir()
+    if args.source:
+        checkout = args.source.resolve()
+        sha = subprocess.check_output(['git', '-C', str(checkout), 'rev-parse', 'HEAD'], text=True).strip()
+        assert sha == plan['sha']
+        shutil.copytree(checkout/'assets/svg', source/'assets/svg')
+        for name in ('LICENSE', 'LICENSE-GRAPHICS'):
+            shutil.copy2(checkout/name, source/name)
+    else:
+        archive = work/'upstream.tar.gz'
+        download(f"https://codeload.github.com/{plan['upstream']}/tar.gz/{plan['sha']}", archive)
+        with tarfile.open(archive) as tf:
+            # Only copy selected regular files; do not extract archive paths or links.
+            for member in tf:
+                parts = Path(member.name).parts[1:]
+                if not member.isfile() or '..' in parts:
+                    continue
+                relative = Path(*parts)
+                if (len(parts) == 3 and parts[:2] == ('assets', 'svg') and relative.suffix == '.svg') or str(relative) in ('LICENSE', 'LICENSE-GRAPHICS'):
+                    target = source/relative; target.parent.mkdir(parents=True, exist_ok=True)
+                    with tf.extractfile(member) as inp, target.open('wb') as out:
+                        shutil.copyfileobj(inp, out)
+    major = re.fullmatch(r'v?(\d+)\.\d+\.\d+', plan['tag']).group(1)
+    data = work/'unicode'; data.mkdir(exist_ok=True)
+    urls = {
+        'emoji-data.txt': f'https://www.unicode.org/Public/{major}.0.0/ucd/emoji/emoji-data.txt',
+        'emoji-test.txt': f'https://www.unicode.org/Public/{major}.0.0/emoji/emoji-test.txt',
+    }
+    for name, url in urls.items():
+        download(url, data/name)
+    assets = sorted((source/'assets/svg').glob('*.svg'))
+    assert len(assets) > 3000, 'Incomplete upstream source'
+    mapping = asset_map(assets)
+    allowed = properties((data/'emoji-data.txt').read_text())
+    sequences = emoji_sequences((data/'emoji-test.txt').read_text())
+    # Build both outline formats natively. COLRv0 maximizes existing color font support.
+    configs = []
+    version = [int(x) for x in plan['tag'].lstrip('v').split('.')]
+    for extension, color in [('ttf', 'glyf_colr_0'), ('otf', 'cff_colr_0')]:
+        config = {
+            'family': 'Twemoji Clean', 'output_file': f'TwemojiClean-{extension}.{extension}',
+            'color_format': color, 'keep_glyph_names': True,
+            'version_major': version[0], 'version_minor': version[1]*100+version[2],
+            'upem': 1024, 'width': 1024, 'ascender': 950, 'descender': -74,
+            'axis': {'wght': {'name': 'Weight', 'default': 400}},
+            'master': {'regular': {'style_name': 'Regular', 'srcs': [str(source/'assets/svg/*.svg')],
+                                   'position': {'wght': 400}}},
+        }
+        path = work/f'{extension}.toml'; path.write_text(toml.dumps(config)); configs.append(str(path))
+    env = os.environ.copy(); env['SOURCE_DATE_EPOCH'] = str(plan.get('source_date_epoch', 0))
+    # Bound parallelism on runners and laptops.
+    env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env['PATH']
+    subprocess.run([str(Path(sys.executable).with_name('nanoemoji')), '--build_dir', str(work/'nano'),
+                    '--reuse_tolerance=0.1', '--noexec_ninja', *configs],
+                   env=env, check=True, cwd=ROOT)
+    subprocess.run(['ninja', '-C', str(work/'nano'), '-j', '4'], env=env, check=True, cwd=ROOT)
+    dist = ROOT/'dist'
+    if dist.exists():
+        shutil.rmtree(dist)
+    dist.mkdir()
+    removed = {}
+    for extension in ('ttf', 'otf'):
+        font = TTFont(work/f'nano/TwemojiClean-{extension}.{extension}')
+        removed[extension] = patch(font, allowed, mapping, sequences)
+        font.save(dist/f'TwemojiClean.{extension}')
+    for flavor in ('woff', 'woff2'):
+        font = TTFont(dist/'TwemojiClean.ttf'); font.flavor = flavor
+        font.save(dist/f'TwemojiClean.{flavor}')
+    reports = [validate(dist/f'TwemojiClean.{ext}', allowed, mapping, sequences)
+               for ext in ('ttf', 'otf', 'woff', 'woff2')]
+    for src, dest in [('LICENSE', 'UPSTREAM-LICENSE-MIT'), ('LICENSE-GRAPHICS', 'LICENSE-GRAPHICS')]:
+        shutil.copy2(source/src, dist/dest)
+    shutil.copytree(data, dist/'unicode')
+    download('https://www.unicode.org/license.txt', dist/'LICENSE-UNICODE')
+    shutil.copy2(ROOT/'NOTICE.md', dist/'NOTICE.md')
+    shutil.copy2(ROOT/'README.md', dist/'README.md')
+    manifest = {**plan, 'unicode_version': major+'.0', 'svg_assets': len(assets),
+                'removed_mappings': {k: [f'U+{cp:04X}' for cp in v] for k, v in removed.items()},
+                'verification': reports,
+                'unicode_sources': {n: {'url': u, 'sha256': hashlib.sha256((data/n).read_bytes()).hexdigest()} for n, u in urls.items()},
+                'dependencies': subprocess.check_output([sys.executable, '-m', 'pip', 'freeze'], text=True).splitlines()}
+    (dist/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
+    sums = []
+    for p in sorted(dist.rglob('*')):
+        if p.is_file():
+            sums.append(f'{hashlib.sha256(p.read_bytes()).hexdigest()}  {p.relative_to(dist)}')
+    (dist/'SHA256SUMS').write_text('\n'.join(sums)+'\n')
+    shutil.make_archive(str(ROOT/'TwemojiClean'), 'zip', dist)
+    print(json.dumps(reports, indent=2))
+
+if __name__ == '__main__':
+    main()

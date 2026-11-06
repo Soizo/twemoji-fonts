@@ -1,0 +1,68 @@
+name: Build and release fonts
+on:
+  schedule:
+    - cron: '23 2 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['scripts/**', 'tests/**', 'requirements.txt', '.github/workflows/**', 'NOTICE.md']
+  pull_request:
+    paths: ['scripts/**', 'tests/**', 'requirements.txt', '.github/workflows/**']
+permissions:
+  contents: read
+concurrency:
+  group: fonts-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest
+      - name: Resolve community release
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python scripts/upstream.py
+      - name: Build and verify four formats
+        if: steps.plan.outputs.published != 'true' || github.event_name == 'pull_request'
+        run: python scripts/build.py
+      - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.published != 'true' || github.event_name == 'pull_request'
+        with:
+          name: TwemojiClean
+          path: |
+            dist/
+            TwemojiClean.zip
+          if-no-files-found: error
+      - name: Publish verified release
+        if: steps.plan.outputs.published != 'true' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.plan.outputs.build_id }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          p = json.loads(Path('plan.json').read_text())
+          Path('release-notes.md').write_text(
+              f"Community source: {p['upstream_url']}\n\n"
+              f"Source commit: `{p['sha']}`\n\n"
+              "TTF (TrueType), OTF (CFF), WOFF and WOFF2, all with COLRv0/CPAL.\n\n"
+              "Plain ASCII mappings removed; emoji keycaps retained with variation mappings; "
+              "Shibuya 109 retained. See the bundle for attribution, manifest and checksums.\n")
+          PY
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "Twemoji Clean $RELEASE_TAG" --notes-file release-notes.md
+          fi
+          gh release upload "$RELEASE_TAG" dist/TwemojiClean.* TwemojiClean.zip dist/manifest.json dist/SHA256SUMS dist/LICENSE-GRAPHICS dist/UPSTREAM-LICENSE-MIT dist/NOTICE.md --clobber
+          gh release edit "$RELEASE_TAG" --draft=false --latest
