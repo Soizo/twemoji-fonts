@@ -1,5 +1,6 @@
 """Build real TTF/OTF/WOFF/WOFF2 from immutable community SVG sources."""
 import argparse
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -14,6 +15,10 @@ import tarfile
 from urllib.request import Request, urlopen
 from fontTools.ttLib import TTFont
 import toml
+from picosvg.svg import SVG
+from nanoemoji.glyphmap import GlyphMapping
+from nanoemoji.features import generate_fea
+from nanoemoji.glyph import glyph_name
 from fonts import asset_map, emoji_sequences, patch, properties, validate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -34,6 +39,13 @@ def download(url, destination):
             if attempt == 2:
                 raise
             time.sleep(2 ** attempt)
+
+def preprocess_svg(pair):
+    source, output = pair
+    svg = SVG.parse(source).topicosvg(allow_text=False, drop_unsupported=False)
+    svg.clip_to_viewbox(inplace=True)
+    output.write_text(svg.tostring(pretty_print=True))
+    return output
 
 def main():
     parser = argparse.ArgumentParser()
@@ -83,11 +95,26 @@ def main():
     allowed = properties((data/'emoji-data.txt').read_text())
     sequences = emoji_sequences((data/'emoji-test.txt').read_text())
     # Build both outline formats natively. COLRv0 maximizes existing color font support.
+    raw = work/'nano'; raw.mkdir(exist_ok=True)
+    pico = raw/'batch-picosvg'; pico.mkdir(exist_ok=True)
+    pairs = [(p, pico/p.name) for p in assets]
+    with ProcessPoolExecutor(max_workers=min(4, os.cpu_count() or 2)) as pool:
+        for index, result in enumerate(pool.map(preprocess_svg, pairs, chunksize=16), 1):
+            if index % 500 == 0:
+                print(f'Preprocessed {index}/{len(assets)} SVGs', flush=True)
+    glyphmap = raw/'batch.glyphmap'
+    with glyphmap.open('w') as output:
+        for path in assets:
+            seq = tuple(int(c, 16) for c in path.stem.split('-'))
+            output.write(GlyphMapping(pico/path.name, None, seq, glyph_name(seq)).csv_line()+'\n')
+    fea = raw/'batch.fea'
+    fea.write_text(generate_fea([seq for seq, target in mapping.values()]))
     configs = []
     version = [int(x) for x in plan['tag'].lstrip('v').split('.')]
     for extension, color in [('ttf', 'glyf_colr_0'), ('otf', 'cff_colr_0')]:
         config = {
-            'family': 'Twemoji Clean', 'output_file': f'TwemojiClean-{extension}.{extension}',
+            'family': 'Twemoji Clean', 'output_file': str(raw/f'TwemojiClean-{extension}.{extension}'),
+            'fea_file': str(fea),
             'color_format': color, 'keep_glyph_names': True,
             'version_major': version[0], 'version_minor': version[1]*100+version[2],
             'upem': 1024, 'width': 1024, 'ascender': 950, 'descender': -74,
@@ -99,10 +126,12 @@ def main():
     env = os.environ.copy(); env['SOURCE_DATE_EPOCH'] = str(plan.get('source_date_epoch', 0))
     # Bound parallelism on runners and laptops.
     env['PATH'] = str(Path(sys.executable).parent) + os.pathsep + env['PATH']
-    subprocess.run([str(Path(sys.executable).with_name('nanoemoji')), '--build_dir', str(work/'nano'),
-                    '--reuse_tolerance=0.1', '--noexec_ninja', *configs],
-                   env=env, check=True, cwd=ROOT)
-    subprocess.run(['ninja', '-C', str(work/'nano'), '-j', '4'], env=env, check=True, cwd=ROOT)
+    def compile_font(config):
+        subprocess.run([sys.executable, '-m', 'nanoemoji.write_font',
+                        '--config_file', config, '--glyphmap_file', str(glyphmap)],
+                       env=env, check=True, cwd=ROOT)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(compile_font, configs))
     dist = ROOT/'dist'
     if dist.exists():
         shutil.rmtree(dist)
