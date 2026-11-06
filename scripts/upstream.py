@@ -3,9 +3,10 @@ import hashlib
 from datetime import datetime
 import json
 import os
+import time
 from pathlib import Path
 from urllib.request import Request, urlopen
-from urllib.error import HTTPError
+from urllib.error import HTTPError, URLError
 
 UPSTREAM = 'jdecked/twemoji'
 
@@ -13,13 +14,19 @@ def api(path, optional=False):
     headers = {'Accept': 'application/vnd.github+json', 'User-Agent': 'twemoji-fonts'}
     if os.environ.get('GH_TOKEN'):
         headers['Authorization'] = 'Bearer ' + os.environ['GH_TOKEN']
-    try:
-        with urlopen(Request('https://api.github.com/' + path, headers=headers), timeout=90) as r:
-            return json.load(r)
-    except HTTPError as e:
-        if optional and e.code == 404:
-            return None
-        raise
+    for attempt in range(3):
+        try:
+            with urlopen(Request('https://api.github.com/' + path, headers=headers), timeout=90) as r:
+                return json.load(r)
+        except HTTPError as e:
+            if optional and e.code == 404:
+                return None
+            if (e.code < 500 and e.code != 429) or attempt == 2:
+                raise
+        except (URLError, TimeoutError):
+            if attempt == 2:
+                raise
+        time.sleep(2 ** attempt)
 
 def main():
     root = Path(__file__).resolve().parents[1]
