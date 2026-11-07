@@ -58,6 +58,7 @@ jobs:
               f"Community source: {p['upstream_url']}\n\n"
               f"Source commit: `{p['sha']}`\n\n"
               "TTF (TrueType), OTF (CFF), WOFF and WOFF2, all with COLRv0/CPAL.\n\n"
+              "Original Twemoji size, advance and baseline restored (UPEM 1024, advance 1275, ascent 950, descent 250).\n\n"
               "Plain ASCII mappings removed; emoji keycaps retained with variation mappings; "
               "Shibuya 109 retained. See the bundle for attribution, manifest and checksums.\n")
           PY

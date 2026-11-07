@@ -2,6 +2,7 @@
 from io import BytesIO
 from pathlib import Path
 from fontTools.ttLib import TTFont
+from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
 from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from nanoemoji.glyph import glyph_name
@@ -90,8 +91,32 @@ def patch(font, allowed, assets, sequences):
     font.recalcTimestamp = False
     return sorted(set(before) - set(font.getBestCmap()))
 
+def validate_metrics(font):
+    """Guard original Twemoji geometry, including actual colored outlines."""
+    assert font['head'].unitsPerEm == 1024, 'Original UPEM changed'
+    assert (font['hhea'].ascent, font['hhea'].descent, font['hhea'].lineGap) == (950, -250, 0), 'Original line metrics changed'
+    os2 = font['OS/2']
+    assert (os2.sTypoAscender, os2.sTypoDescender, os2.sTypoLineGap,
+            os2.usWinAscent, os2.usWinDescent) == (950, -250, 0, 950, 250), 'Original OS/2 metrics changed'
+    name = font.getBestCmap()[0x1F600]
+    assert font['hmtx'][name][0] == 1275, 'Original emoji advance changed'
+    glyphs = font.getGlyphSet()
+    bounds = []
+    for layer in font['COLR'].ColorLayers[name]:
+        pen = BoundsPen(glyphs)
+        glyphs[layer.name].draw(pen)
+        if pen.bounds:
+            bounds.append(pen.bounds)
+    box = (min(b[0] for b in bounds), min(b[1] for b in bounds),
+           max(b[2] for b in bounds), max(b[3] for b in bounds))
+    expected = (37.5, -250, 1237.5, 950)
+    assert all(abs(a-b) <= 1 for a,b in zip(box, expected)), f'Original visible emoji size changed: {box}'
+    return {'units_per_em': 1024, 'advance': 1275, 'ascent': 950,
+            'descent': -250, 'grinning_face_bounds': list(box)}
+
 def validate(path, allowed, assets, sequences):
     f = TTFont(path)
+    metrics = validate_metrics(f)
     cmap = f.getBestCmap()
     assert set(cmap) <= allowed
     assert not (set(cmap) & ASCII)
@@ -133,4 +158,4 @@ def validate(path, allowed, assets, sequences):
         actual = shape(seq)
         assert actual == [expected], f'{path.name}: {seq}: {actual} != {[expected]}'
         tested += 1
-    return {'file': path.name, 'character_mappings': len(cmap), 'sequences_verified': tested, 'legacy_keycaps_unsupported': legacy_keycaps_skipped}
+    return {'file': path.name, 'character_mappings': len(cmap), 'sequences_verified': tested, 'legacy_keycaps_unsupported': legacy_keycaps_skipped, 'metrics': metrics}

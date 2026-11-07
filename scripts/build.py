@@ -117,7 +117,8 @@ def main():
             'fea_file': str(fea),
             'color_format': color, 'keep_glyph_names': True,
             'version_major': version[0], 'version_minor': version[1]*100+version[2],
-            'upem': 1024, 'width': 1024, 'ascender': 950, 'descender': -74,
+            # Match the original Twemoji: preserve size, advance and baseline.
+            'upem': 1024, 'width': 1275, 'ascender': 950, 'descender': -250,
             'axis': {'wght': {'name': 'Weight', 'default': 400}},
             'master': {'regular': {'style_name': 'Regular', 'srcs': [str(source/'assets/svg/*.svg')],
                                    'position': {'wght': 400}}},

@@ -6,6 +6,17 @@ Fonts are built from the latest stable release of [jdecked/twemoji](https://gith
 the community-maintained fork, rather than X's repository.
 The font family is **Twemoji Clean**, allowing it to coexist with the original font.
 
+## Table of Contents
+
+- [Install](#install)
+- [Usage](#usage)
+- [Font size and alignment](#font-size-and-alignment)
+- [Character policy](#character-policy)
+- [Automatic updates](#automatic-updates)
+- [Credits](#credits)
+- [Contributing](#contributing)
+- [License](#license)
+
 ## Install
 
 Download individual fonts or the complete ZIP from [Releases](https://github.com/soizo/twemoji-fonts/releases/latest).
@@ -52,6 +63,12 @@ python -m pytest
 
 Outputs are written to `dist/` and `TwemojiClean.zip`. `plan.json` pins the upstream version and commit;
 `dist/manifest.json` records provenance, dependency versions, and verification results.
+
+## Font size and alignment
+
+The original Twemoji metrics are preserved: 1024 units per em, 1275-unit emoji advance,
+950-unit ascent, and 250-unit descent. Visible emoji size, spacing, and baseline alignment
+are checked during every build.
 
 ## Character policy
 
