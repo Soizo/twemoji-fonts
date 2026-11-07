@@ -1,24 +1,25 @@
 # twemoji-fonts
 
-每周自动将社区维护的 Twemoji 构建为 TTF、OTF、WOFF 和 WOFF2，并清理普通字符映射。
+Weekly automated TTF, OTF, WOFF and WOFF2 builds of community Twemoji with clean character mappings.
 
-上游使用 [jdecked/twemoji](https://github.com/jdecked/twemoji) 的最新正式发布，
-不跟踪 X 的仓库。字体名称为 **Twemoji Clean**，便于与原版共存。
+Fonts are built from the latest stable release of [jdecked/twemoji](https://github.com/jdecked/twemoji),
+the community-maintained fork, rather than X's repository.
+The font family is **Twemoji Clean**, allowing it to coexist with the original font.
 
-## 安装
+## Install
 
-从本仓库 [Releases](https://github.com/soizo/twemoji-fonts/releases/latest) 下载字体或完整压缩包。
+Download individual fonts or the complete ZIP from [Releases](https://github.com/soizo/twemoji-fonts/releases/latest).
 
 ```text
-系统使用：下载 TwemojiClean.ttf 或 TwemojiClean.otf → 双击 → 安装。
-网页使用：下载 TwemojiClean.woff2，放入网站的 fonts 目录。
+System use: Download TwemojiClean.ttf or TwemojiClean.otf, double-click, and install.
+Web use: Download TwemojiClean.woff2 and place it in your website's fonts directory.
 ```
 
-TTF 是 TrueType 轮廓，OTF 是 CFF 轮廓；WOFF、WOFF2 是 TTF 的网页封装。
-四种格式都使用 COLRv0/CPAL 彩色图层，应用需支持对应彩色字体格式。
-只需安装 TTF 或 OTF 中的一种。已打开的应用可能需要重启。
+TTF uses TrueType outlines; OTF uses CFF outlines. WOFF and WOFF2 are web containers for the TTF font.
+All four formats use COLRv0/CPAL color layers and require an application that supports the corresponding color font format.
+Install either TTF or OTF. Applications already running may need to be restarted.
 
-## 使用
+## Usage
 
 ```css
 @font-face {
@@ -34,11 +35,11 @@ body {
 }
 ```
 
-系统可能优先使用自己的 emoji 字体。若要指定 Twemoji，在需要的文本上使用 `.emoji`。
+The system may prefer its own emoji font. Apply `.emoji` to text where you want to use Twemoji explicitly.
 
-### 本地构建
+### Local builds
 
-需要 Python 3.13、Git 和网络连接：
+Requires Python 3.13, Git, and an internet connection:
 
 ```sh
 python3.13 -m venv .venv
@@ -49,45 +50,49 @@ python scripts/build.py
 python -m pytest
 ```
 
-结果位于 `dist/` 和 `TwemojiClean.zip`。`plan.json` 锁定上游版本和提交，
-`dist/manifest.json` 记录来源、依赖版本和验证结果。
+Outputs are written to `dist/` and `TwemojiClean.zip`. `plan.json` pins the upstream version and commit;
+`dist/manifest.json` records provenance, dependency versions, and verification results.
 
-## 字符规则
+## Character policy
 
-- 普通空格、数字 `0–9`、`#`、`*` 不占用任何普通字符映射。
-- 通过 cmap format 14 的非默认 emoji 变体映射识别 `1️⃣` 等 12 种键帽组合。
-- 缺少 U+FE0F 的旧式键帽写法（例如 `1⃣`）不保证支持。
-- 保留正常 emoji、组合所需的连接符、标签字符及变体选择符。
-- 保留旧 SoftBank 表情「涩谷 109」U+E50A。
-- 其他直接映射仅允许 Unicode Emoji 或 Emoji_Component 字符。
+- Ordinary spaces, digits `0–9`, `#`, and `*` have no direct character mappings.
+- Non-default emoji variation mappings in cmap format 14 preserve all 12 standard keycap sequences, such as `1️⃣`.
+- Legacy keycap sequences without U+FE0F, such as `1⃣`, are not guaranteed to work.
+- Emoji and their required joiners, tag characters, and variation selectors are retained.
+- The legacy SoftBank Shibuya 109 emoji, U+E50A, is retained.
+- Other direct mappings are limited to characters with the Unicode Emoji or Emoji_Component property.
 
-删除的是字符映射，不是把字形画为空白。内部字形可保留供组合使用。
-字体选择和回退依赖应用；macOS CoreText 已验证该方案，其他引擎需按应用验证。
+Character mappings are removed rather than replaced with blank glyphs. Internal glyphs may remain for use in sequences.
+Font selection and fallback depend on the application. This approach has been verified with macOS CoreText;
+other engines require application-specific verification.
 
-## 自动更新
+## Automatic updates
 
-每周一北京时间 10:23（UTC 02:23）检查上游正式发布，也可在 Actions 手动运行。
-上游提交及构建脚本、依赖、工作流均未变化时跳过构建；变化时重新构建并发布。
-每个发布附四种字体、完整 ZIP、校验文件和来源清单。无需自建服务器或个人令牌。
+The workflow checks stable upstream releases every Monday at 02:23 UTC (10:23 Asia/Shanghai).
+It can also be run manually from Actions.
+Builds are skipped when the upstream commit, build scripts, dependencies, and workflow are unchanged.
+Changes trigger a new build and release containing all four font formats, a complete ZIP, checksums, and a provenance manifest.
+No server or personal access token is required.
 
-发布前逐一检查 Unicode emoji 测试序列（上述旧式键帽除外）和上游图案的字形组合，
-检查普通字符不再映射，并验证四种文件格式和压缩后的字体内容。
-失败时不发布，错误保留在 Actions 日志中。
+Before publishing, the workflow checks glyph shaping for the Unicode emoji test sequences
+(excluding the legacy keycaps described above) and upstream artwork. It also checks that ordinary character mappings
+are absent and verifies all four file formats, including the decompressed web fonts.
+Failed builds are not published; errors are available in the Actions logs.
 
-## 致谢
+## Credits
 
-图案来自 [jdecked/twemoji](https://github.com/jdecked/twemoji)，
-构建使用 [googlefonts/nanoemoji](https://github.com/googlefonts/nanoemoji)、FontTools 和 HarfBuzz。
-上游署名和修改说明见 [NOTICE.md](NOTICE.md)。
+Artwork comes from [jdecked/twemoji](https://github.com/jdecked/twemoji).
+Fonts are built with [googlefonts/nanoemoji](https://github.com/googlefonts/nanoemoji), FontTools, and HarfBuzz.
+See [NOTICE.md](NOTICE.md) for attribution and modification details.
 
-## 贡献
+## Contributing
 
-问题请提交到本仓库的 [Issues](https://github.com/soizo/twemoji-fonts/issues)。
-这是个人自动构建仓库，外部 PR 的接纳政策尚未设定。
+Report problems through this repository's [Issues](https://github.com/soizo/twemoji-fonts/issues).
+This is a personal automated build repository; a policy for accepting external pull requests has not been established.
 
-## 许可证
+## License
 
-Twemoji 图案归 Twitter, Inc. 及贡献者所有，采用 **CC-BY-4.0**；
-上游代码采用 MIT。发布包附上游原始许可全文。
-本仓库原创构建代码由仓库所有者持有，目前 **UNLICENSED**。
-详见 [NOTICE.md](NOTICE.md)。
+Twemoji artwork is owned by Twitter, Inc. and contributors and is licensed under **CC-BY-4.0**.
+Upstream code is licensed under MIT. Release bundles include the original upstream license texts.
+Original build code in this repository is owned by the repository owner and is currently **UNLICENSED**.
+See [NOTICE.md](NOTICE.md).
