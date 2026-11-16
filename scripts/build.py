@@ -15,6 +15,7 @@ from pathlib import Path
 import toml
 from common import ROOT, UPSTREAM, download
 from fonts import (
+    Policy,
     asset_records,
     emoji_sequences,
     patch,
@@ -130,6 +131,13 @@ def main():
     uvs_bases = variation_bases((data / 'emoji-variation-sequences.txt').read_text())
     assert text_presentation <= uvs_bases, 'Text emoji lacks an official variation sequence'
     sequences = emoji_sequences((data / 'emoji-test.txt').read_text())
+    policy = Policy(
+        allowed=allowed,
+        text_presentation=text_presentation,
+        uvs_bases=uvs_bases,
+        assets=mapping,
+        sequences=sequences,
+    )
 
     raw = work / 'nano'
     raw.mkdir(exist_ok=True)
@@ -179,29 +187,15 @@ def main():
     removed = {}
     for extension in ('ttf', 'otf'):
         font = TTFont(work / f'nano/TwemojiClean-{extension}.{extension}')
-        removed[extension] = patch(font, allowed, text_presentation, uvs_bases, mapping, sequences)
+        removed[extension] = patch(font, policy)
         font.save(dist / f'TwemojiClean.{extension}')
     for flavor in ('woff', 'woff2'):
         font = TTFont(dist / 'TwemojiClean.ttf', recalcTimestamp=False)
         font.flavor = flavor
         font.save(dist / f'TwemojiClean.{flavor}')
 
-    ttf_report = validate(
-        dist / 'TwemojiClean.ttf',
-        allowed,
-        text_presentation,
-        uvs_bases,
-        mapping,
-        sequences,
-    )
-    otf_report = validate(
-        dist / 'TwemojiClean.otf',
-        allowed,
-        text_presentation,
-        uvs_bases,
-        mapping,
-        sequences,
-    )
+    ttf_report = validate(dist / 'TwemojiClean.ttf', policy)
+    otf_report = validate(dist / 'TwemojiClean.otf', policy)
     reports = [
         ttf_report,
         otf_report,

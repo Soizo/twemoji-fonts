@@ -1,4 +1,5 @@
 """Character policy, sequence shaping, and format-independent validation."""
+from dataclasses import dataclass
 from io import BytesIO
 
 import uharfbuzz as hb
@@ -12,6 +13,15 @@ ASCII = set(range(128))
 KEYCAP_BASES = [ord(c) for c in '#*0123456789']
 PRIVATE = {0xE50A}
 VARIATION_SELECTOR_16 = 0xFE0F
+
+
+@dataclass(frozen=True)
+class Policy:
+    allowed: set
+    text_presentation: set
+    uvs_bases: set
+    assets: dict
+    sequences: list
 
 
 def records(text):
@@ -133,7 +143,12 @@ def sfnt_bytes(font):
     return buffer.getvalue()
 
 
-def patch(font, allowed, text_presentation, uvs_bases, assets, sequences):
+def patch(font, policy):
+    allowed = policy.allowed
+    text_presentation = policy.text_presentation
+    uvs_bases = policy.uvs_bases
+    assets = policy.assets
+    sequences = policy.sequences
     before = font.getBestCmap().copy()
     glyphs = set(font.getGlyphOrder())
     assert set(uvs_bases) <= set(before), 'Missing base glyph for a variation sequence'
@@ -242,7 +257,12 @@ def validate_metrics(font):
     }
 
 
-def validate(path, allowed, text_presentation, uvs_bases, assets, sequences):
+def validate(path, policy):
+    allowed = policy.allowed
+    text_presentation = policy.text_presentation
+    uvs_bases = policy.uvs_bases
+    assets = policy.assets
+    sequences = policy.sequences
     font = TTFont(path)
     metrics = validate_metrics(font)
     cmap = font.getBestCmap()

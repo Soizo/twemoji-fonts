@@ -2,6 +2,7 @@ import uharfbuzz as hb
 from fonts import (
     ASCII,
     KEYCAP_BASES,
+    Policy,
     emoji_sequences,
     glyph_stream,
     patch,
@@ -50,10 +51,15 @@ def saved_font(font, path):
 
 def test_filter_and_variants():
     font = fixture_font()
-    allowed = {0x200D, 0x20E3, 0xFE0F, 0xE50A, 0x1F600}
-    assets = {(0x31, 0x20E3): ((0x31, 0x20E3), 'keycap')}
-    patch(font, allowed, set(), set(KEYCAP_BASES), assets, [(0x31, 0xFE0F, 0x20E3)])
-    assert set(font.getBestCmap()) == allowed
+    policy = Policy(
+        allowed={0x200D, 0x20E3, 0xFE0F, 0xE50A, 0x1F600},
+        text_presentation=set(),
+        uvs_bases=set(KEYCAP_BASES),
+        assets={(0x31, 0x20E3): ((0x31, 0x20E3), 'keycap')},
+        sequences=[(0x31, 0xFE0F, 0x20E3)],
+    )
+    patch(font, policy)
+    assert set(font.getBestCmap()) == policy.allowed
     assert not (set(font.getBestCmap()) & ASCII)
     variations = variation_table(font)
     assert {cp for cp, _ in variations.uvsDict[0xFE0F]} == set(KEYCAP_BASES)
@@ -107,14 +113,14 @@ def test_glyph_stream_consumes_selector():
 
 def test_serialized_keycap_shaping(tmp_path):
     font = fixture_font()
-    patch(
-        font,
-        {0x200D, 0x20E3, 0xFE0F, 0xE50A, 0x1F600},
-        set(),
-        set(KEYCAP_BASES),
-        {(0x31, 0x20E3): ((0x31, 0x20E3), 'keycap')},
-        [(0x31, 0xFE0F, 0x20E3)],
+    policy = Policy(
+        allowed={0x200D, 0x20E3, 0xFE0F, 0xE50A, 0x1F600},
+        text_presentation=set(),
+        uvs_bases=set(KEYCAP_BASES),
+        assets={(0x31, 0x20E3): ((0x31, 0x20E3), 'keycap')},
+        sequences=[(0x31, 0xFE0F, 0x20E3)],
     )
+    patch(font, policy)
     saved, hb_font = saved_font(font, tmp_path / 'test.ttf')
     assert not (set(saved.getBestCmap()) & ASCII)
     assert shape(hb_font, '1') == [0]
@@ -124,27 +130,25 @@ def test_serialized_keycap_shaping(tmp_path):
 def test_text_presentation_requires_selector(tmp_path):
     font = fixture_font()
     heart = glyph_name(0x2764)
-    allowed = {0x200D, 0x20E3, 0xFE0F, 0xE50A, 0x1F525, 0x2764}
-    assets = {
-        (0x2764,): ((0x2764,), heart),
-        (0x2764, 0x200D, 0x1F525): (
-            (0x2764, 0xFE0F, 0x200D, 0x1F525),
-            'heart_on_fire',
-        ),
-    }
-    patch(
-        font,
-        allowed,
-        {0x2764},
-        {0x2764},
-        assets,
-        [
+    policy = Policy(
+        allowed={0x200D, 0x20E3, 0xFE0F, 0xE50A, 0x1F525, 0x2764},
+        text_presentation={0x2764},
+        uvs_bases={0x2764},
+        assets={
+            (0x2764,): ((0x2764,), heart),
+            (0x2764, 0x200D, 0x1F525): (
+                (0x2764, 0xFE0F, 0x200D, 0x1F525),
+                'heart_on_fire',
+            ),
+        },
+        sequences=[
             (0x2764,),
             (0x2764, 0xFE0F),
             (0x2764, 0xFE0F, 0x200D, 0x1F525),
             (0x2764, 0x200D, 0x1F525),
         ],
     )
+    patch(font, policy)
     assert 0x2764 not in font.getBestCmap()
     assert (0x2764, heart) in variation_table(font).uvsDict[0xFE0F]
     saved, hb_font = saved_font(font, tmp_path / 'heart.ttf')
