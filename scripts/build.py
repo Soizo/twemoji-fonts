@@ -29,6 +29,11 @@ from fontTools.ttLib import TTFont
 from nanoemoji.glyphmap import GlyphMapping
 from picosvg.svg import SVG
 
+LICENSES = {
+    'LICENSE': 'UPSTREAM-LICENSE-MIT',
+    'LICENSE-GRAPHICS': 'LICENSE-GRAPHICS',
+}
+
 
 def extract_source(archive, source):
     with tarfile.open(archive) as tf:
@@ -37,7 +42,7 @@ def extract_source(archive, source):
             relative = Path(*parts)
             if not member.isfile() or '..' in parts:
                 continue
-            is_license = str(relative) in ('LICENSE', 'LICENSE-GRAPHICS')
+            is_license = str(relative) in LICENSES
             is_svg = (
                 len(parts) == 3
                 and parts[:2] == ('assets', 'svg')
@@ -82,9 +87,9 @@ def main():
     plan = json.loads(args.plan.read_text())
     assert plan['upstream'] == UPSTREAM
     assert re.fullmatch('[0-9a-f]{40}', plan['sha'])
-    version = re.fullmatch(r'v?(\d+)\.(\d+)\.(\d+)', plan['tag'])
-    assert version, 'Unsupported upstream tag'
-    major, minor, patch_version = (int(part) for part in version.groups())
+    tag_match = re.fullmatch(r'v?(\d+)\.(\d+)\.(\d+)', plan['tag'])
+    assert tag_match, 'Unsupported upstream tag'
+    major, minor, patch_version = (int(part) for part in tag_match.groups())
 
     work = ROOT / 'work'
     work.mkdir(exist_ok=True)
@@ -100,7 +105,7 @@ def main():
         ).strip()
         assert sha == plan['sha']
         shutil.copytree(checkout / 'assets/svg', source / 'assets/svg')
-        for name in ('LICENSE', 'LICENSE-GRAPHICS'):
+        for name in LICENSES:
             shutil.copy2(checkout / name, source / name)
     else:
         archive = work / 'upstream.tar.gz'
@@ -202,11 +207,7 @@ def main():
         validate_container(dist / 'TwemojiClean.woff', dist / 'TwemojiClean.ttf', ttf_report),
         validate_container(dist / 'TwemojiClean.woff2', dist / 'TwemojiClean.ttf', ttf_report),
     ]
-    licenses = [
-        ('LICENSE', 'UPSTREAM-LICENSE-MIT'),
-        ('LICENSE-GRAPHICS', 'LICENSE-GRAPHICS'),
-    ]
-    for src, dest in licenses:
+    for src, dest in LICENSES.items():
         shutil.copy2(source / src, dist / dest)
     shutil.copytree(data, dist / 'unicode')
     download('https://www.unicode.org/license.txt', dist / 'LICENSE-UNICODE')
