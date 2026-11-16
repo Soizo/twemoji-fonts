@@ -57,11 +57,9 @@ jobs:
           Path('release-notes.md').write_text(
               f"Community source: {p['upstream_url']}\n\n"
               f"Source commit: `{p['sha']}`\n\n"
-              "TTF (TrueType), OTF (CFF), WOFF and WOFF2, all with COLRv0/CPAL.\n\n"
-              "Original Twemoji size, advance and baseline restored (UPEM 1024, advance 1275, ascent 950, descent 250).\n\n"
-              "Plain ASCII mappings removed; text-presentation characters mapped only with U+FE0F; "
-              "emoji keycaps retained with variation mappings; "
-              "Shibuya 109 retained. See the bundle for attribution, manifest and checksums.\n")
+              "Formats, character policy, and verification details are in README.md.\n"
+              "Attribution and modification details are in NOTICE.md.\n"
+              "The bundle includes manifest.json and SHA256SUMS.\n")
           PY
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "Twemoji Clean $RELEASE_TAG" --notes-file release-notes.md

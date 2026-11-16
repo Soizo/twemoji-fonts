@@ -89,16 +89,14 @@ other engines require application-specific verification.
 
 ## Automatic updates
 
-The workflow checks stable upstream releases every Monday at 02:23 UTC (10:23 Asia/Shanghai).
-It can also be run manually from Actions.
-Builds are skipped when the upstream commit, build scripts, dependencies, and workflow are unchanged.
+The workflow checks stable upstream releases weekly and can also be run manually from Actions.
+See the workflow for the current schedule and triggers.
+Builds are skipped when the upstream commit, build scripts, dependencies, workflow, or bundled documentation are unchanged.
 Changes trigger a new build and release containing all four font formats, a complete ZIP, checksums, and a provenance manifest.
 No server or personal access token is required.
 
-Before publishing, the workflow checks glyph shaping for the Unicode emoji test sequences
-(excluding sequences that omit a required U+FE0F, as described above) and upstream artwork.
-It also checks that ordinary character mappings and bare text-presentation mappings are absent
-and verifies all four file formats, including the decompressed web fonts.
+Before publishing, the workflow verifies Unicode emoji test shaping (excluding sequences that omit a required U+FE0F),
+upstream artwork, character mappings, and all four file formats, including decompressed web fonts.
 Failed builds are not published; errors are available in the Actions logs.
 
 ## Credits
