@@ -78,6 +78,21 @@ def compile_font(config, glyphmap, env):
     )
 
 
+def summarize_removed(removed):
+    values = list(removed.values())
+    assert all(value == values[0] for value in values), 'Removed mappings differ by format'
+    return [f'U+{cp:04X}' for cp in values[0]]
+
+
+def summarize_verification(reports):
+    shared = [
+        {key: value for key, value in report.items() if key != 'file'}
+        for report in reports
+    ]
+    assert all(value == shared[0] for value in shared), 'Verification differs by format'
+    return {'files': [report['file'] for report in reports], **shared[0]}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--plan', type=Path, default=ROOT / 'plan.json')
@@ -220,10 +235,8 @@ def main():
         'svg_assets': len(assets),
         'text_presentation_characters': len(text_presentation),
         'variation_sequences': len(uvs_bases),
-        'removed_mappings': {
-            key: [f'U+{cp:04X}' for cp in value] for key, value in removed.items()
-        },
-        'verification': reports,
+        'removed_mappings': summarize_removed(removed),
+        'verification': summarize_verification(reports),
         'unicode_sources': {
             name: {
                 'url': url,
@@ -235,6 +248,7 @@ def main():
             [sys.executable, '-m', 'pip', 'freeze'], text=True
         ).splitlines(),
     }
+    manifest.pop('published')
     (dist / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
 
     sums = []
