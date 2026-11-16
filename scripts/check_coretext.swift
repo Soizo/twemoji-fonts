@@ -22,6 +22,11 @@ for character in "#*0123456789" {
     precondition(fontsFor(keycap) == [expectedName], "Keycap fell back: \(keycap)")
     print("PASS \(plain): text fallback; \(keycap): \(expectedName)")
 }
+let heart = "\u{2764}"
+let emojiHeart = heart + "\u{FE0F}"
+precondition(!fontsFor(heart).contains(expectedName), "Bare text-presentation character intercepted: \(heart)")
+precondition(fontsFor(emojiHeart) == [expectedName], "Qualified emoji fell back: \(emojiHeart)")
+print("PASS \(heart): text fallback; \(emojiHeart): \(expectedName)")
 precondition(!fontsFor(" ").contains(expectedName), "Space intercepted")
 precondition(fontsFor("😀") == [expectedName], "Emoji fell back")
 precondition(fontsFor("\u{E50A}") == [expectedName], "Shibuya 109 fell back")

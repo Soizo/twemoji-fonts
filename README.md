@@ -73,8 +73,12 @@ are checked during every build.
 ## Character policy
 
 - Ordinary spaces, digits `0–9`, `#`, and `*` have no direct character mappings.
-- Non-default emoji variation mappings in cmap format 14 preserve all 12 standard keycap sequences, such as `1️⃣`.
-- Legacy keycap sequences without U+FE0F, such as `1⃣`, are not guaranteed to work.
+- Characters that default to text presentation, such as `❤` (U+2764), also have no direct mappings.
+  They are mapped only with U+FE0F (`❤️`), so the bare character falls back to the system text font.
+- Non-default emoji variation mappings in cmap format 14 follow Unicode's `emoji-variation-sequences.txt`.
+  They preserve all 12 standard keycap sequences, such as `1️⃣`, and the qualified emoji form of every
+  text-presentation character.
+- Sequences that omit a required U+FE0F, such as the legacy keycap `1⃣`, are not guaranteed to work.
 - Emoji and their required joiners, tag characters, and variation selectors are retained.
 - The legacy SoftBank Shibuya 109 emoji, U+E50A, is retained.
 - Other direct mappings are limited to characters with the Unicode Emoji or Emoji_Component property.
@@ -92,8 +96,9 @@ Changes trigger a new build and release containing all four font formats, a comp
 No server or personal access token is required.
 
 Before publishing, the workflow checks glyph shaping for the Unicode emoji test sequences
-(excluding the legacy keycaps described above) and upstream artwork. It also checks that ordinary character mappings
-are absent and verifies all four file formats, including the decompressed web fonts.
+(excluding sequences that omit a required U+FE0F, as described above) and upstream artwork.
+It also checks that ordinary character mappings and bare text-presentation mappings are absent
+and verifies all four file formats, including the decompressed web fonts.
 Failed builds are not published; errors are available in the Actions logs.
 
 ## Credits

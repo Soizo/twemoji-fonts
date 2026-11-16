@@ -19,7 +19,7 @@ from picosvg.svg import SVG
 from nanoemoji.glyphmap import GlyphMapping
 from nanoemoji.features import generate_fea
 from nanoemoji.glyph import glyph_name
-from fonts import asset_map, emoji_sequences, patch, properties, validate
+from fonts import asset_map, emoji_sequences, patch, properties, validate, variation_bases
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -86,13 +86,16 @@ def main():
     urls = {
         'emoji-data.txt': f'https://www.unicode.org/Public/{major}.0.0/ucd/emoji/emoji-data.txt',
         'emoji-test.txt': f'https://www.unicode.org/Public/{major}.0.0/emoji/emoji-test.txt',
+        'emoji-variation-sequences.txt': f'https://www.unicode.org/Public/{major}.0.0/ucd/emoji/emoji-variation-sequences.txt',
     }
     for name, url in urls.items():
         download(url, data/name)
     assets = sorted((source/'assets/svg').glob('*.svg'))
     assert len(assets) > 3000, 'Incomplete upstream source'
     mapping = asset_map(assets)
-    allowed = properties((data/'emoji-data.txt').read_text())
+    allowed, text_presentation = properties((data/'emoji-data.txt').read_text())
+    uvs_bases = variation_bases((data/'emoji-variation-sequences.txt').read_text())
+    assert text_presentation <= uvs_bases, 'Text emoji lacks an official variation sequence'
     sequences = emoji_sequences((data/'emoji-test.txt').read_text())
     # Build both outline formats natively. COLRv0 maximizes existing color font support.
     raw = work/'nano'; raw.mkdir(exist_ok=True)
@@ -140,12 +143,12 @@ def main():
     removed = {}
     for extension in ('ttf', 'otf'):
         font = TTFont(work/f'nano/TwemojiClean-{extension}.{extension}')
-        removed[extension] = patch(font, allowed, mapping, sequences)
+        removed[extension] = patch(font, allowed, text_presentation, uvs_bases, mapping, sequences)
         font.save(dist/f'TwemojiClean.{extension}')
     for flavor in ('woff', 'woff2'):
         font = TTFont(dist/'TwemojiClean.ttf'); font.flavor = flavor
         font.save(dist/f'TwemojiClean.{flavor}')
-    reports = [validate(dist/f'TwemojiClean.{ext}', allowed, mapping, sequences)
+    reports = [validate(dist/f'TwemojiClean.{ext}', allowed, text_presentation, uvs_bases, mapping, sequences)
                for ext in ('ttf', 'otf', 'woff', 'woff2')]
     for src, dest in [('LICENSE', 'UPSTREAM-LICENSE-MIT'), ('LICENSE-GRAPHICS', 'LICENSE-GRAPHICS')]:
         shutil.copy2(source/src, dist/dest)
@@ -154,6 +157,8 @@ def main():
     shutil.copy2(ROOT/'NOTICE.md', dist/'NOTICE.md')
     shutil.copy2(ROOT/'README.md', dist/'README.md')
     manifest = {**plan, 'unicode_version': major+'.0', 'svg_assets': len(assets),
+                'text_presentation_characters': len(text_presentation),
+                'variation_sequences': len(uvs_bases),
                 'removed_mappings': {k: [f'U+{cp:04X}' for cp in v] for k, v in removed.items()},
                 'verification': reports,
                 'unicode_sources': {n: {'url': u, 'sha256': hashlib.sha256((data/n).read_bytes()).hexdigest()} for n, u in urls.items()},
