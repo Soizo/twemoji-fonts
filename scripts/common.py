@@ -12,10 +12,10 @@ UPSTREAM = 'jdecked/twemoji'
 USER_AGENT = 'twemoji-fonts'
 
 
-def retry(request):
+def retry(call):
     for attempt in range(3):
         try:
-            return request()
+            return call()
         except HTTPError as error:
             if (error.code < 500 and error.code != 429) or attempt == 2:
                 raise

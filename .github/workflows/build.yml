@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['scripts/**', 'tests/**', 'requirements.txt', '.github/workflows/**', 'NOTICE.md']
+    paths: ['scripts/**', 'tests/**', 'requirements.txt', '.github/workflows/**', 'NOTICE.md', 'README.md']
   pull_request:
-    paths: ['scripts/**', 'tests/**', 'requirements.txt', '.github/workflows/**']
+    paths: ['scripts/**', 'tests/**', 'requirements.txt', '.github/workflows/**', 'NOTICE.md', 'README.md']
 permissions:
   contents: read
 concurrency:

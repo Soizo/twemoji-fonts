@@ -99,9 +99,9 @@ def asset_records(paths):
         yield path, sequence, glyph_name(sequence)
 
 
-def sequence_map(records):
+def sequence_map(entries):
     mapping = {}
-    for path, sequence, name in records:
+    for path, sequence, name in entries:
         key = normalized(sequence)
         if key in mapping:
             raise ValueError(f'Ambiguous normalized asset: {path}')
@@ -261,10 +261,8 @@ def validate(path, allowed, text_presentation, uvs_bases, assets, sequences):
     ), 'Missing color artwork'
     if path.suffix == '.otf':
         assert font.sfntVersion == 'OTTO' and 'CFF ' in font and 'glyf' not in font
-    elif path.suffix == '.ttf':
-        assert 'glyf' in font and 'CFF ' not in font
     else:
-        assert font.flavor == path.suffix[1:]
+        assert path.suffix == '.ttf' and 'glyf' in font and 'CFF ' not in font
 
     hb_font = hb.Font(hb.Face(sfnt_bytes(font)))
     for cp in [0x20, *KEYCAP_BASES, *sorted(text_presentation)]:
@@ -297,3 +295,17 @@ def validate(path, allowed, text_presentation, uvs_bases, assets, sequences):
         'text_presentation_sequences_unsupported': text_presentation_skipped,
         'metrics': metrics,
     }
+
+
+def validate_container(path, reference_path, report):
+    font = TTFont(path)
+    reference = TTFont(reference_path)
+    assert font.flavor == path.suffix[1:]
+    tags = set(font.keys())
+    assert tags == set(reference.keys()), 'Table set differs from TTF'
+    for tag in sorted(tags):
+        if tag not in ('GlyphOrder', 'head'):
+            assert font.getTableData(tag) == reference.getTableData(tag), (
+                f'{path.name}: {tag} differs from TTF'
+            )
+    return {**report, 'file': path.name, 'metrics': validate_metrics(font)}

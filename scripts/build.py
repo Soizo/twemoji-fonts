@@ -21,6 +21,7 @@ from fonts import (
     properties,
     sequence_map,
     validate,
+    validate_container,
     variation_bases,
 )
 from fontTools.ttLib import TTFont
@@ -54,7 +55,6 @@ def preprocess_svg(pair):
     svg = SVG.parse(source).topicosvg(allow_text=False, drop_unsupported=False)
     svg.clip_to_viewbox(inplace=True)
     output.write_text(svg.tostring(pretty_print=True))
-    return output
 
 
 def write_glyphmap(records, directory, path):
@@ -186,16 +186,27 @@ def main():
         font.flavor = flavor
         font.save(dist / f'TwemojiClean.{flavor}')
 
+    ttf_report = validate(
+        dist / 'TwemojiClean.ttf',
+        allowed,
+        text_presentation,
+        uvs_bases,
+        mapping,
+        sequences,
+    )
+    otf_report = validate(
+        dist / 'TwemojiClean.otf',
+        allowed,
+        text_presentation,
+        uvs_bases,
+        mapping,
+        sequences,
+    )
     reports = [
-        validate(
-            dist / f'TwemojiClean.{ext}',
-            allowed,
-            text_presentation,
-            uvs_bases,
-            mapping,
-            sequences,
-        )
-        for ext in ('ttf', 'otf', 'woff', 'woff2')
+        ttf_report,
+        otf_report,
+        validate_container(dist / 'TwemojiClean.woff', dist / 'TwemojiClean.ttf', ttf_report),
+        validate_container(dist / 'TwemojiClean.woff2', dist / 'TwemojiClean.ttf', ttf_report),
     ]
     licenses = [
         ('LICENSE', 'UPSTREAM-LICENSE-MIT'),

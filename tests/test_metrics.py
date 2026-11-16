@@ -1,6 +1,6 @@
 """A small real color font reproduces both metadata and outline-size regressions."""
 import pytest
-from fonts import validate_metrics
+from fonts import validate_container, validate_metrics
 from fontTools.colorLib.builder import buildCOLR, buildCPAL
 from fontTools.fontBuilder import FontBuilder
 from fontTools.pens.ttGlyphPen import TTGlyphPen
@@ -59,3 +59,16 @@ def test_reject_changed_baseline_metrics():
     font['hhea'].descent = -74
     with pytest.raises(AssertionError, match='line metrics'):
         validate_metrics(font)
+
+
+def test_woff_container_matches_reference(tmp_path):
+    font = font_fixture()
+    ttf = tmp_path / 'font.ttf'
+    font.save(ttf)
+    report = {'file': 'font.ttf', 'metrics': validate_metrics(font)}
+    font.flavor = 'woff'
+    woff = tmp_path / 'font.woff'
+    font.save(woff)
+    result = validate_container(woff, ttf, report)
+    assert result['file'] == 'font.woff'
+    assert result['metrics'] == report['metrics']
