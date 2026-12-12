@@ -24,11 +24,17 @@ Download individual fonts or the complete ZIP from [Releases](https://github.com
 ```text
 System use: Download TwemojiClean.ttf or TwemojiClean.otf, double-click, and install.
 Web use: Download TwemojiClean.woff2 and place it in your website's fonts directory.
+WebKit use: Download TwemojiCleanSbix.woff2 instead, for Safari and WKWebView.
 ```
 
 TTF uses TrueType outlines; OTF uses CFF outlines. WOFF and WOFF2 are web containers for the TTF font.
 All four formats use COLRv0/CPAL color layers and require an application that supports the corresponding color font format.
 Install either TTF or OTF. Applications already running may need to be restarted.
+
+`TwemojiCleanSbix.ttf` and `TwemojiCleanSbix.woff2` carry the same artwork as an sbix PNG strike instead of COLR layers.
+Use them on Apple platforms: WebKit keeps the previous text color of lines that share a COLR glyph when the theme
+or the selection changes, while a bitmap strike repaints cleanly. Character coverage, metrics and artwork placement
+are identical, and the family name is the same, so install one build, COLR or sbix, but not both.
 
 ## Usage
 
@@ -68,7 +74,8 @@ Outputs are written to `dist/` and `TwemojiClean.zip`. `plan.json` pins the upst
 
 The original Twemoji metrics are preserved: 1024 units per em, 1275-unit emoji advance,
 950-unit ascent, and 250-unit descent. Visible emoji size, spacing, and baseline alignment
-are checked during every build.
+are checked during every build. The sbix build is held to the same checks: its 128-ppem bitmaps
+fill each glyph's advance box, so the artwork lands where the COLR layers sit.
 
 ## Character policy
 
@@ -92,11 +99,11 @@ other engines require application-specific verification.
 The workflow checks stable upstream releases weekly and can also be run manually from Actions.
 See the workflow for the current schedule and triggers.
 Builds are skipped when the upstream commit, build scripts, dependencies, workflow, or bundled documentation are unchanged.
-Changes trigger a new build and release containing all four font formats, a complete ZIP, checksums, and a provenance manifest.
+Changes trigger a new build and release containing every font format, a complete ZIP, checksums, and a provenance manifest.
 No server or personal access token is required.
 
 Before publishing, the workflow verifies Unicode emoji test shaping (excluding sequences that omit a required U+FE0F),
-upstream artwork, character mappings, and all four file formats, including decompressed web fonts.
+upstream artwork, character mappings, and every file format, including decompressed web fonts.
 Failed builds are not published; errors are available in the Actions logs.
 
 ## Credits

@@ -25,6 +25,7 @@ from fonts import (
     validate_container,
     variation_bases,
 )
+from sbix import add_sbix
 from fontTools.ttLib import TTFont
 from nanoemoji.glyphmap import GlyphMapping
 from picosvg.svg import SVG
@@ -214,13 +215,26 @@ def main():
         font.flavor = flavor
         font.save(dist / f'TwemojiClean.{flavor}')
 
+    sbix_font = TTFont(dist / 'TwemojiClean.ttf', recalcTimestamp=False)
+    add_sbix(sbix_font, work / 'nano')
+    sbix_font.save(dist / 'TwemojiCleanSbix.ttf')
+    sbix_font.flavor = 'woff2'
+    sbix_font.save(dist / 'TwemojiCleanSbix.woff2')
+
     ttf_report = validate(dist / 'TwemojiClean.ttf', policy)
     otf_report = validate(dist / 'TwemojiClean.otf', policy)
+    sbix_report = validate(dist / 'TwemojiCleanSbix.ttf', policy, color=False)
     reports = [
         ttf_report,
         otf_report,
+        sbix_report,
         validate_container(dist / 'TwemojiClean.woff', dist / 'TwemojiClean.ttf', ttf_report),
         validate_container(dist / 'TwemojiClean.woff2', dist / 'TwemojiClean.ttf', ttf_report),
+        validate_container(
+            dist / 'TwemojiCleanSbix.woff2',
+            dist / 'TwemojiCleanSbix.ttf',
+            sbix_report,
+        ),
     ]
     for src, dest in LICENSES.items():
         shutil.copy2(source / src, dist / dest)

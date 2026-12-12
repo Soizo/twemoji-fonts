@@ -32,7 +32,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/upstream.py
-      - name: Build and verify four formats
+      - name: Build and verify every format
         if: steps.plan.outputs.published != 'true' || github.event_name == 'pull_request'
         run: python scripts/build.py
       - uses: actions/upload-artifact@v4

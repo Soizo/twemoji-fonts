@@ -8,6 +8,7 @@ from fontTools.pens.boundsPen import BoundsPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._c_m_a_p import CmapSubtable
 from nanoemoji.glyph import glyph_name
+from PIL import Image
 
 ASCII = set(range(128))
 KEYCAP_BASES = [ord(c) for c in '#*0123456789']
@@ -212,6 +213,48 @@ def patch(font, policy):
     return sorted(set(before) - set(font.getBestCmap()))
 
 
+def visible_bounds(font, name):
+    """Visible artwork bounds of a color glyph and the tolerance they allow."""
+    glyphs = font.getGlyphSet()
+    if 'COLR' in font:
+        bounds = []
+        for layer in font['COLR'].ColorLayers[name]:
+            pen = BoundsPen(glyphs)
+            glyphs[layer.name].draw(pen)
+            if pen.bounds:
+                bounds.append(pen.bounds)
+        return (
+            min(bound[0] for bound in bounds),
+            min(bound[1] for bound in bounds),
+            max(bound[2] for bound in bounds),
+            max(bound[3] for bound in bounds),
+        ), 1
+    # A bitmap build recovers the bounds from the PNG's alpha channel.
+    # CoreText anchors the image on the glyph's outline box, so the origin
+    # offsets must bring it back onto the advance box: from the origin to the
+    # advance, from the descent line to the ascent line (see sbix.py).
+    strike = next(iter(font['sbix'].strikes.values()))
+    glyph = strike.glyphs[name]
+    unit = font['head'].unitsPerEm / strike.ppem
+    pen = BoundsPen(glyphs)
+    glyphs[name].draw(pen)
+    left = pen.bounds[0] + glyph.originOffsetX * unit
+    bottom = pen.bounds[1] + glyph.originOffsetY * unit
+    # Offsets are whole strike pixels, so a correct build lands within half
+    # a pixel of the box edges.
+    assert abs(left) <= unit / 2 and abs(bottom - font['hhea'].descent) <= unit / 2, (
+        'Bitmap artwork must fill the advance box'
+    )
+    image = Image.open(BytesIO(glyph.imageData)).convert('RGBA')
+    box = image.getchannel('A').getbbox()
+    return (
+        left + box[0] * unit,
+        bottom + (image.height - box[3]) * unit,
+        left + box[2] * unit,
+        bottom + (image.height - box[1]) * unit,
+    ), unit
+
+
 def validate_metrics(font):
     """Guard original Twemoji geometry, including actual colored outlines."""
     assert font['head'].unitsPerEm == 1024, 'Original UPEM changed'
@@ -231,23 +274,11 @@ def validate_metrics(font):
     ) == (950, -250, 0, 950, 250), 'Original OS/2 metrics changed'
     name = font.getBestCmap()[0x1F600]
     assert font['hmtx'][name][0] == 1275, 'Original emoji advance changed'
-    glyphs = font.getGlyphSet()
-    bounds = []
-    for layer in font['COLR'].ColorLayers[name]:
-        pen = BoundsPen(glyphs)
-        glyphs[layer.name].draw(pen)
-        if pen.bounds:
-            bounds.append(pen.bounds)
-    box = (
-        min(bound[0] for bound in bounds),
-        min(bound[1] for bound in bounds),
-        max(bound[2] for bound in bounds),
-        max(bound[3] for bound in bounds),
-    )
+    box, tolerance = visible_bounds(font, name)
     expected = (37.5, -250, 1237.5, 950)
-    assert all(abs(actual - wanted) <= 1 for actual, wanted in zip(box, expected)), (
-        f'Original visible emoji size changed: {box}'
-    )
+    assert all(
+        abs(actual - wanted) <= tolerance for actual, wanted in zip(box, expected)
+    ), f'Original visible emoji size changed: {box}'
     return {
         'units_per_em': 1024,
         'advance': 1275,
@@ -257,7 +288,7 @@ def validate_metrics(font):
     }
 
 
-def validate(path, policy):
+def validate(path, policy, color=True):
     allowed = policy.allowed
     text_presentation = policy.text_presentation
     uvs_bases = policy.uvs_bases
@@ -275,10 +306,17 @@ def validate(path, policy):
             assert not (set(table.cmap) & text_presentation)
     uvs = variation_table(font)
     assert {cp for cp, _ in uvs.uvsDict[VARIATION_SELECTOR_16]} == set(uvs_bases)
-    assert font['COLR'].version == 0 and 'CPAL' in font
-    assert all(
-        font['COLR'].ColorLayers.get(target) for _, target in assets.values()
-    ), 'Missing color artwork'
+    if color:
+        assert font['COLR'].version == 0 and 'CPAL' in font
+        assert all(
+            font['COLR'].ColorLayers.get(target) for _, target in assets.values()
+        ), 'Missing color artwork'
+    else:
+        assert 'sbix' in font and 'COLR' not in font, 'Expected a bitmap-only build'
+        bitmap = next(iter(font['sbix'].strikes.values()))
+        assert all(
+            bitmap.glyphs[target].imageData for _, target in assets.values()
+        ), 'Missing bitmap artwork'
     if path.suffix == '.otf':
         assert font.sfntVersion == 'OTTO' and 'CFF ' in font and 'glyf' not in font
     else:
