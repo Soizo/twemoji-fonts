@@ -86,12 +86,39 @@ def summarize_removed(removed):
 
 
 def summarize_verification(reports):
-    shared = [
-        {key: value for key, value in report.items() if key != 'file'}
-        for report in reports
-    ]
-    assert all(value == shared[0] for value in shared), 'Verification differs by format'
-    return {'files': [report['file'] for report in reports], **shared[0]}
+    # The visible artwork bounds are measured per format: vector reports read
+    # the outlines and bitmap reports read pixels, so they may differ by the
+    # quantization validate_metrics allows. Everything else must agree.
+    def invariants(report):
+        return {
+            **{
+                key: value
+                for key, value in report.items()
+                if key not in ('file', 'metrics')
+            },
+            'metrics': {
+                key: value
+                for key, value in report['metrics'].items()
+                if key != 'grinning_face_bounds'
+            },
+        }
+
+    shared = [invariants(report) for report in reports]
+    assert all(value == shared[0] for value in shared), (
+        'Verification differs by format'
+    )
+    return {
+        'files': [report['file'] for report in reports],
+        **shared[0],
+        'metrics': {
+            **shared[0]['metrics'],
+            'grinning_face_bounds': reports[0]['metrics']['grinning_face_bounds'],
+        },
+        'visible_bounds': {
+            report['file']: report['metrics']['grinning_face_bounds']
+            for report in reports
+        },
+    }
 
 
 def main():

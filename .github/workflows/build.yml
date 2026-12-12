@@ -64,5 +64,5 @@ jobs:
           if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
             gh release create "$RELEASE_TAG" --draft --target "$GITHUB_SHA" --title "Twemoji Clean $RELEASE_TAG" --notes-file release-notes.md
           fi
-          gh release upload "$RELEASE_TAG" dist/TwemojiClean.* TwemojiClean.zip dist/manifest.json dist/SHA256SUMS dist/LICENSE-GRAPHICS dist/UPSTREAM-LICENSE-MIT dist/NOTICE.md --clobber
+          gh release upload "$RELEASE_TAG" dist/TwemojiClean*.* TwemojiClean.zip dist/manifest.json dist/SHA256SUMS dist/LICENSE-GRAPHICS dist/UPSTREAM-LICENSE-MIT dist/NOTICE.md --clobber
           gh release edit "$RELEASE_TAG" --draft=false --latest

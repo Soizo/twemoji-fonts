@@ -5,6 +5,7 @@ from io import BytesIO
 import pytest
 from fontTools.ttLib import TTFont
 from PIL import Image
+from build import summarize_verification
 from fonts import validate_metrics
 from sbix import PPEM, add_sbix
 from test_metrics import font_fixture
@@ -16,11 +17,13 @@ pytestmark = pytest.mark.skipif(
 
 
 def sources(nano):
-    (nano / 'face.svg').write_text(
+    svg = nano / 'face.svg'
+    svg.write_text(
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">'
         '<rect width="36" height="36" fill="red"/></svg>'
     )
-    (nano / 'TwemojiClean-ttf.glyphmap').write_text('face.svg,,face,1f600\n')
+    # build.py writes absolute SVG paths into the batch glyphmap.
+    (nano / 'batch.glyphmap').write_text(f'{svg},,face,1f600\n')
 
 
 def bitmap_font(nano):
@@ -60,3 +63,39 @@ def test_woff2_keeps_the_bitmap_strike(tmp_path):
     reloaded = TTFont(path)
     strike = next(iter(reloaded['sbix'].strikes.values()))
     assert strike.glyphs['face'].imageData == original
+
+
+def report(file, bounds, **changes):
+    return {
+        'file': file,
+        'character_mappings': 1233,
+        'sequences_verified': 3909,
+        'metrics': {
+            'units_per_em': 1024,
+            'advance': 1275,
+            'grinning_face_bounds': bounds,
+        },
+        **changes,
+    }
+
+
+def test_summary_keeps_shared_invariants_and_per_format_bounds():
+    vector = report('TwemojiClean.ttf', [37, -250, 1237, 950])
+    bitmap = report('TwemojiCleanSbix.ttf', [44.0, -252.0, 1244.0, 948.0])
+    summary = summarize_verification([vector, bitmap])
+    assert summary['files'] == ['TwemojiClean.ttf', 'TwemojiCleanSbix.ttf']
+    assert summary['sequences_verified'] == 3909
+    assert summary['metrics']['grinning_face_bounds'] == [37, -250, 1237, 950]
+    assert summary['visible_bounds'] == {
+        'TwemojiClean.ttf': [37, -250, 1237, 950],
+        'TwemojiCleanSbix.ttf': [44.0, -252.0, 1244.0, 948.0],
+    }
+
+
+def test_summary_rejects_formats_that_verify_differently():
+    vector = report('TwemojiClean.ttf', [37, -250, 1237, 950])
+    divergent = report(
+        'TwemojiCleanSbix.ttf', [44.0, -252.0, 1244.0, 948.0], sequences_verified=3908
+    )
+    with pytest.raises(AssertionError, match='differs by format'):
+        summarize_verification([vector, divergent])

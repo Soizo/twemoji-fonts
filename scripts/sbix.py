@@ -35,8 +35,9 @@ def tool(name):
 
 
 def glyph_sources(nano):
+    """Glyph name to preprocessed SVG, as written by build.py for nanoemoji."""
     mapping = {}
-    for line in (nano / 'TwemojiClean-ttf.glyphmap').read_text().splitlines():
+    for line in (nano / 'batch.glyphmap').read_text().splitlines():
         parts = line.split(',')
         if len(parts) < 4:
             continue
